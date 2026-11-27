@@ -51,10 +51,11 @@ const PL=[['bundle','Booking + AI Receptionist',119],['booking','Booking',49],['
 const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function load(){
   if(!tok()){$('#auth').hidden=false;$('#dash').hidden=true;$('#out').hidden=true;return}
-  const r=await fetch(API+'/api/me',{headers:H()});if(!r.ok){localStorage.removeItem('bsTok');return load()}
+  const r=await fetch(API+'/api/me',{headers:H()});if(!r.ok){if(r.status===401){localStorage.removeItem('bsTok');return load()}$('#auth').hidden=true;$('#dash').hidden=false;$('#out').hidden=false;$('#bk').textContent='Could not load your shop right now. Refresh in a minute.';return}
   const m=await r.json();$('#auth').hidden=true;$('#dash').hidden=false;$('#out').hidden=false;
   $('#name').textContent=m.name;$('#sub').textContent=m.email+(m.plan?' · plan: '+m.plan:'');
-  $('#plans').innerHTML=PL.map(p=>`<div class="plan"><div><b>${p[1]}</b><div class="muted">$${p[2]}/month</div></div><button data-p="${p[0]}">Subscribe</button></div>`).join('');
+  const inPilot=!m.plan&&m.pilotEnd&&Date.parse(m.pilotEnd)>Date.now();
+  $('#plans').innerHTML=m.plan?`<p class="muted">Your plan: ${e(m.plan)}. Cancel any time.</p>`:(inPilot?`<p class="muted">Your free pilot of booking and the AI receptionist runs until ${e(new Date(m.pilotEnd).toLocaleDateString())}. Nothing is charged. You choose a plan after it ends.</p>`:'')+PL.map(p=>`<div class="plan"><div><b>${p[1]}</b><div class="muted">$${p[2]}/month</div></div>${inPilot?'':`<button data-p="${p[0]}">Subscribe</button>`}</div>`).join('');
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{location.href=(await post('/api/billing/checkout',{plan:b.dataset.p},1)).url}catch(x){alert(x.message);b.disabled=false}});
   $('#cst').textContent=m.stripeConnected?'Stripe account created. Finish or review onboarding any time.':'Connect Stripe so client deposits go straight to you.';
   $('#conn').onclick=async()=>{try{location.href=(await post('/api/me/connect',{},1)).url}catch(x){alert(x.message)}};
