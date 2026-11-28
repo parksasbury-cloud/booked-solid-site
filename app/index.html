@@ -4,15 +4,24 @@
 :root{--c:#e4572e;--ink:#1b1b1f;--m:#666}*{box-sizing:border-box}
 body{margin:0;font:16px/1.5 Inter,system-ui,sans-serif;background:#f6f6f7;color:var(--ink)}
 main{max-width:720px;margin:0 auto;padding:16px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px}h3{font-size:15px;margin:14px 0 4px}
 .card{background:#fff;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 1px 6px #0001}
-input{width:100%;padding:12px;margin:6px 0;border:1px solid #ccc;border-radius:8px;font:inherit}
+input,select,textarea{width:100%;padding:12px;margin:6px 0;border:1px solid #ccc;border-radius:8px;font:inherit;background:#fff}
+textarea{min-height:90px;font:13px/1.4 ui-monospace,Menlo,monospace}
+label{display:block;font-size:14px;color:var(--m)}
 button{background:var(--c);color:#fff;border:0;border-radius:8px;padding:12px 16px;font:inherit;font-weight:600;cursor:pointer;min-height:44px}
-button.alt{background:#fff;color:var(--ink);border:1px solid #ccc}
-.err{color:#b00020;min-height:1.2em}.muted{color:var(--m);font-size:14px}
+button.alt{background:#fff;color:var(--ink);border:1px solid #ccc}button.x{background:#fff;color:var(--m);border:1px solid #ddd;min-height:44px;padding:0 12px}
+.err{color:#b00020;min-height:1.2em}.ok{color:#1a7f37}.muted{color:var(--m);font-size:14px}
 .plans{display:grid;gap:10px}.plan{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #ddd;border-radius:10px;padding:12px}
 .row{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #eee;padding:8px 0}.row:last-child{border:0}
 .top{display:flex;justify-content:space-between;align-items:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.days{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0}.days label{display:flex;align-items:center;gap:6px;color:var(--ink)}.days input{width:auto;margin:0}
+.svc{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:6px;align-items:center}.svc input{margin:2px 0}
+.svch{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:6px;font-size:12px;color:var(--m)}
+.tag{font-size:12px;border:1px solid #ddd;border-radius:999px;padding:1px 8px;color:var(--m);margin-left:6px}
+footer{max-width:720px;margin:0 auto;padding:8px 16px 32px;font-size:13px;color:var(--m)}footer a{color:var(--m)}
+@media(max-width:560px){.grid2{grid-template-columns:1fr}.svc,.svch{grid-template-columns:1fr 1fr}.svc input:first-child,.svch span:first-child{grid-column:1/-1}}
 [hidden]{display:none!important}
 </style></head><body><main>
 <div class="top"><div><b style="color:var(--c)">Booked Solid</b></div><button class="alt" id="out" hidden>Log out</button></div>
@@ -30,12 +39,34 @@ button.alt{background:#fff;color:var(--ink);border:1px solid #ccc}
 <div id="dash" hidden>
 <div class="card"><h1 id="name"></h1><div class="muted" id="sub"></div></div>
 <div id="msg" class="card" hidden></div>
-<div class="card"><h2>Your plan</h2><p class="muted" style="font-size:13px">Checkout is secure via Stripe. By subscribing you agree to the <a href="/terms.html" target="_blank">Terms</a>: monthly billing, cancel any time.</p><div class="plans" id="plans"></div></div>
+<div class="card"><h2>Your plan</h2><p class="muted" style="font-size:13px">Checkout is secure via Stripe. By subscribing you agree to the <a href="/terms.html" target="_blank">Terms</a>: monthly billing, cancel any time.</p><div class="plans" id="plans"></div><p class="err" id="planErr" role="alert"></p></div>
+<form class="card" id="setup"><h2>Your booking page</h2>
+<p class="muted" id="pageLink">Set your services and hours. Your booking page and your phone receptionist both use them, and book into the same calendar.</p>
+<div class="grid2"><label>Time zone<select id="tz"></select></label><label>Start times every<select id="step"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></label>
+<label>Opens<input id="open" type="time" required></label><label>Closes<input id="close" type="time" required></label></div>
+<label>Closed on</label><div class="days" id="closed"></div>
+<div class="days"><label><input type="checkbox" id="hol"> Closed on major US holidays</label></div>
+<label>Staff (first names must differ; leave empty if it's just you)<input id="staff" placeholder="e.g. Mara Quinn, Dex Moreno" maxlength="600"></label>
+<h3>Services</h3><div class="svch"><span>Name</span><span>Minutes</span><span>Price $</span><span>Deposit $</span><span></span></div>
+<div id="svcs"></div><button type="button" class="alt" id="addSvc">Add a service</button>
+<div class="grid2"><label>Address on the page<input id="addr" maxlength="160"></label><label>Shop phone on the page<input id="ph" maxlength="30" type="tel"></label></div>
+<label>About (one or two sentences)<input id="about" maxlength="400"></label>
+<label>Cancellation policy shown when clients book<input id="policy" maxlength="500"></label>
+<label>Page style<select id="ind"><option value="tattoo">Tattoo and piercing</option><option value="massage">Massage</option><option value="grooming">Pet grooming</option><option value="detailing">Mobile detailing</option><option value="cleaning">Cleaning</option></select></label>
+<p class="err" id="setupMsg" role="status"></p><button id="saveSetup">Save booking page</button></form>
+<div class="card" id="phone"><h2>Phone receptionist</h2><p class="muted" id="phoneSt"></p>
+<button id="link" type="button">Link my phone receptionist</button><p class="err" id="phoneErr" role="alert"></p>
+<div id="linkOut" hidden><p class="ok">Linked. Paste these into the Retell agent for your number (Booked Solid can do this for you). The key below is shown only now; linking again makes a new key and the old one stops working.</p>
+<label>Tools (Retell custom functions, JSON)<textarea id="tools" readonly></textarea></label><button type="button" class="alt" data-copy="tools">Copy tools</button>
+<label>Agent prompt<textarea id="prompt" readonly></textarea></label><button type="button" class="alt" data-copy="prompt">Copy prompt</button>
+<label>Greeting<input id="greet" readonly></label></div></div>
 <div class="card"><h2>Take deposits</h2><p class="muted" id="cst">Connect Stripe so client deposits go straight to you. Your clients see and pay a 1% booking fee (min $0.50) on top of each deposit; you pay a 1% platform fee. A full deposit refund returns the client's booking fee too.</p><button id="conn">Connect Stripe</button></div>
+<div class="card"><h2>Phone messages</h2><div id="msgs" class="muted">No messages yet.</div></div>
 <div class="card"><h2>Your bookings</h2><div id="bk" class="muted">Loading...</div></div>
 </div></main>
+<footer>Booked Solid, operated by MUPPBURY HOLDINGS LLC · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a> · <a href="/refund.html">Refunds &amp; cancellation</a> · Help: <a href="mailto:eatsaiofficial@gmail.com">eatsaiofficial@gmail.com</a></footer>
 <script>
-const API='https://booked-api-w3kvqqmraq-uc.a.run.app',$=s=>document.querySelector(s);let mode='login';
+const API='https://booked-api-w3kvqqmraq-uc.a.run.app',$=s=>document.querySelector(s),CONTACT='eatsaiofficial@gmail.com';let mode='login';
 const tok=()=>localStorage.getItem('bsTok'),H=()=>({'Content-Type':'application/json',Authorization:'Bearer '+tok()});
 async function post(p,b,auth){const r=await fetch(API+p,{method:'POST',headers:auth?H():{'Content-Type':'application/json'},body:JSON.stringify(b||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Something went wrong');return j}
 function setMode(m){mode=m;$('#fg').hidden=m==='signup'||m==='reset';$('#email').hidden=m==='reset';$('#pw').hidden=m==='forgot';$('#sw').hidden=m==='reset'||m==='forgot';$('#shop').hidden=m!=='signup';$('#tos').hidden=m!=='signup';$('#atitle').textContent={signup:'Create your shop account',forgot:'Reset your password',reset:'Choose a new password'}[m]||'Log in to your shop';$('#go').textContent={signup:'Create account',forgot:'Email me a reset link',reset:'Save new password'}[m]||'Log in';$('#sw').textContent=m==='signup'?'I have an account':'Create an account';$('#pw').autocomplete=m==='signup'?'new-password':'current-password'}
@@ -48,19 +79,50 @@ $('#go').onclick=async()=>{$('#err').textContent='';try{
  const j=await post('/api/auth/'+mode,{email:$('#email').value,password:$('#pw').value,shopName:$('#shop').value});localStorage.setItem('bsTok',j.token);load()}catch(e){$('#err').textContent=e.message}};
 $('#out').onclick=()=>{localStorage.removeItem('bsTok');location.href='/app/'};
 const PL=[['bundle','Booking + AI Receptionist',119],['booking','Booking',49],['receptionist','AI Receptionist',99]];
-const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],TZS=['America/New_York','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu'];
+const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+function svcRow(s){const d=document.createElement('div');d.className='svc';d.innerHTML=`<input aria-label="Service name" maxlength="60" required value="${e(s.name||'')}"><input aria-label="Minutes" type="number" min="5" max="720" step="5" required value="${e(s.min||60)}"><input aria-label="Price" type="number" min="0" max="10000" step="0.01" value="${e(s.price??0)}"><input aria-label="Deposit" type="number" min="0" max="5000" step="0.01" value="${e(s.deposit??0)}"><button type="button" class="x" aria-label="Remove service">×</button>`;d.querySelector('button').onclick=()=>d.remove();$('#svcs').appendChild(d)}
+$('#addSvc').onclick=()=>svcRow({});
+// the plan card: free pilot (no Subscribe), a plan (its name + manage/cancel), or the three plans to choose from
+function plans(m){
+  const inPilot=!m.plan&&m.pilotEnd&&Date.parse(m.pilotEnd)>Date.now(),cur=PL.find(p=>p[0]===m.plan);
+  if(m.plan){$('#plans').innerHTML=`<div class="plan"><div><b>${e(cur?cur[1]:m.plan)}</b><div class="muted">${cur?'$'+cur[2]+'/month · ':''}your current plan</div></div><button class="alt" id="manage">Manage or cancel</button></div><p class="muted">Change your card, switch plans or cancel any time${m.canManagePlan?' in the secure Stripe billing page':''}, or email <a href="mailto:${CONTACT}">${CONTACT}</a> and we do it for you.</p>`;
+    $('#manage').onclick=async()=>{$('#planErr').textContent='';try{location.href=(await post('/api/billing/portal',{},1)).url}catch(x){$('#planErr').textContent=x.message||('To change or cancel your plan, email '+CONTACT+'.')}};return}
+  $('#plans').innerHTML=(inPilot?`<p class="muted">Your free pilot of booking and the AI receptionist runs until ${e(new Date(m.pilotEnd).toLocaleDateString())}. Nothing is charged. You choose a plan after it ends.</p>`:'')+PL.map(p=>`<div class="plan"><div><b>${p[1]}</b><div class="muted">$${p[2]}/month</div></div>${inPilot?'':`<button data-p="${p[0]}">Subscribe</button>`}</div>`).join('');
+  document.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{b.disabled=true;$('#planErr').textContent='';try{location.href=(await post('/api/billing/checkout',{plan:b.dataset.p},1)).url}catch(x){$('#planErr').textContent=x.message;b.disabled=false}});
+}
+function setupForm(m){
+  const s=m.setup||{tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||'America/New_York'),open:600,close:1080,closed:[0],step:30,staff:[],services:[{name:'',min:60,price:0,deposit:0}],holidays:true,industry:'tattoo'};
+  $('#tz').innerHTML=[...new Set([...TZS,s.tz].filter(Boolean))].map(z=>`<option value="${e(z)}">${e(z.replace('_',' '))}</option>`).join('');$('#tz').value=s.tz;
+  $('#open').value=hm(s.open);$('#close').value=hm(s.close);$('#step').value=String(s.step||30);$('#hol').checked=!!s.holidays;$('#ind').value=s.industry||'tattoo';
+  $('#closed').innerHTML=DAYS.map((d,i)=>`<label><input type="checkbox" value="${i}" ${(s.closed||[]).includes(i)?'checked':''}> ${d}</label>`).join('');
+  $('#staff').value=(s.staff||[]).join(', ');$('#addr').value=s.address||'';$('#ph').value=s.phone||'';$('#about').value=s.about||'';$('#policy').value=s.policy||'';
+  $('#svcs').innerHTML='';(s.services||[]).forEach(svcRow);
+  $('#pageLink').innerHTML=m.bookingPage?`Your booking page: <a href="${e(m.bookingPage)}" target="_blank" rel="noopener">${e(m.bookingPage)}</a>. Your phone receptionist books into the same calendar.`:'Set your services and hours. Your booking page and your phone receptionist both use them, and book into the same calendar.';
+}
+$('#setup').onsubmit=async ev=>{ev.preventDefault();const msg=$('#setupMsg');msg.className='err';msg.textContent='';$('#saveSetup').disabled=true;
+  const body={tz:$('#tz').value,open:$('#open').value,close:$('#close').value,step:+$('#step').value,holidays:$('#hol').checked,industry:$('#ind').value,
+    closed:[...document.querySelectorAll('#closed input:checked')].map(x=>+x.value),staff:$('#staff').value.split(',').map(x=>x.trim()).filter(Boolean),
+    services:[...document.querySelectorAll('#svcs .svc')].map(r=>{const i=r.querySelectorAll('input');return{name:i[0].value,min:+i[1].value,price:+i[2].value||0,deposit:+i[3].value||0}}),
+    address:$('#addr').value,phone:$('#ph').value,about:$('#about').value,policy:$('#policy').value};
+  try{await post('/api/me/setup',body,1);await load();msg.className='ok';msg.textContent='Saved. Your booking page is up to date.'}catch(x){msg.textContent=x.message}finally{$('#saveSetup').disabled=false}};
+$('#link').onclick=async()=>{$('#phoneErr').textContent='';if($('#link').dataset.linked&&!confirm('Make a new phone link? The current one stops working until you paste the new tools into Retell.'))return;
+  try{const j=await post('/api/me/phone-link',{},1);$('#tools').value=JSON.stringify(j.tools,null,1);$('#prompt').value=j.prompt;$('#greet').value=j.begin_message;$('#linkOut').hidden=false;$('#phoneSt').textContent='Linked just now.';$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}catch(x){$('#phoneErr').textContent=x.message}};
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const t=$('#'+b.dataset.copy);t.select();navigator.clipboard&&navigator.clipboard.writeText(t.value).catch(()=>{});b.textContent='Copied'});
 async function load(){
   if(!tok()){$('#auth').hidden=false;$('#dash').hidden=true;$('#out').hidden=true;return}
   const r=await fetch(API+'/api/me',{headers:H()});if(!r.ok){if(r.status===401){localStorage.removeItem('bsTok');return load()}$('#auth').hidden=true;$('#dash').hidden=false;$('#out').hidden=false;$('#bk').textContent='Could not load your shop right now. Refresh in a minute.';return}
   const m=await r.json();$('#auth').hidden=true;$('#dash').hidden=false;$('#out').hidden=false;
-  $('#name').textContent=m.name;$('#sub').textContent=m.email+(m.plan?' · plan: '+m.plan:'');
-  const inPilot=!m.plan&&m.pilotEnd&&Date.parse(m.pilotEnd)>Date.now();
-  $('#plans').innerHTML=m.plan?`<p class="muted">Your plan: ${e(m.plan)}. Cancel any time.</p>`:(inPilot?`<p class="muted">Your free pilot of booking and the AI receptionist runs until ${e(new Date(m.pilotEnd).toLocaleDateString())}. Nothing is charged. You choose a plan after it ends.</p>`:'')+PL.map(p=>`<div class="plan"><div><b>${p[1]}</b><div class="muted">$${p[2]}/month</div></div>${inPilot?'':`<button data-p="${p[0]}">Subscribe</button>`}</div>`).join('');
-  document.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{location.href=(await post('/api/billing/checkout',{plan:b.dataset.p},1)).url}catch(x){alert(x.message);b.disabled=false}});
+  $('#name').textContent=m.name;$('#sub').textContent=(m.email||'')+(m.plan?' · plan: '+((PL.find(p=>p[0]===m.plan)||[0,m.plan])[1]):'');
+  plans(m);setupForm(m);
+  $('#phoneSt').textContent=!m.setup?'Save your booking page first. Then link your phone number so the receptionist books into the same calendar.':m.phoneLinked?'Linked'+(m.phoneLinkedAt?' on '+new Date(m.phoneLinkedAt).toLocaleDateString():'')+'. Calls book into the same calendar as your booking page.':'Not linked yet. Link it so calls book into the same calendar as your booking page.';
+  $('#link').disabled=!m.setup;if(m.phoneLinked){$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}
   $('#cst').textContent=m.stripeConnected?'Stripe account created. Finish or review onboarding any time.':'Connect Stripe so client deposits go straight to you.';
   $('#conn').onclick=async()=>{try{location.href=(await post('/api/me/connect',{},1)).url}catch(x){alert(x.message)}};
-  $('#bk').innerHTML=m.bookings.length?m.bookings.map(b=>`<div class="row"><div><b>${e(b.name)}</b><div class="muted">${e(b.service)}${b.staff?' · '+e(b.staff):''}</div></div><div>${e(String(b.start).replace('T',' '))}</div></div>`).join(''):'No bookings yet. Your booking page will show here once clients book.';
-  const q=new URLSearchParams(location.search);if(q.get('subscribed')){$('#msg').hidden=false;$('#msg').textContent='Thanks! Subscription started: '+q.get('subscribed')+'.'}
+  const ms=m.messages||[];$('#msgs').innerHTML=ms.length?ms.map(x=>`<div class="row"><div><b>${e(x.name)}</b> <span class="muted">${e(x.phone)}</span><div>${e(x.message)}</div></div><div class="muted">${e(String(x.created||'').slice(0,16).replace('T',' '))}</div></div>`).join(''):'No messages yet. When your phone receptionist takes a message, it shows here.';
+  const bk=m.bookings||[];$('#bk').innerHTML=bk.length?bk.map(b=>`<div class="row"><div><b>${e(b.name)}</b>${b.source==='phone'?'<span class="tag">phone</span>':''}<div class="muted">${e(b.service)}${b.staff?' · '+e(b.staff):''}${+b.deposit?' · $'+e(b.deposit)+' deposit':''}</div></div><div>${e(String(b.start).replace('T',' '))}</div></div>`).join(''):'No bookings yet. Your booking page will show here once clients book.';
+  const q=new URLSearchParams(location.search);if(q.get('subscribed')){$('#msg').hidden=false;$('#msg').textContent=m.plan?'Thanks! Your plan is active.':'Thanks! Your payment went through. Your plan shows here as soon as Stripe confirms it (usually under a minute).'}
 }
 setMode(RQ.get('reset')?'reset':'login');if(RQ.get('reset')){localStorage.removeItem('bsTok');$('#auth').hidden=false}else load();
 </script></body></html>

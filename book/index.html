@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="description" content="Book online with Booked Solid"><title>Book online</title><link rel="stylesheet" href="../demo/style.css"></head><body><div id="app"><p class="hn" style="padding:24px">Loading the booking page…</p></div>
+<script>
+/* A real shop's booking page: /book/?shop=<shop id>. Everything comes from the Booked Solid API (the shop's own setup), the same
+   calendar the shop's phone receptionist books into. Text from the API is escaped before the page engine renders it. */
+(function(){
+var API='https://booked-api-w3kvqqmraq-uc.a.run.app',shop=(new URLSearchParams(location.search).get('shop')||'').toLowerCase();
+var e=function(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+function fail(t){var p=document.createElement('p');p.style.cssText='padding:24px;font:16px/1.5 system-ui,sans-serif';p.textContent=t;var a=document.getElementById('app');a.innerHTML='';a.appendChild(p)}
+function load(src){return new Promise(function(ok,no){var s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.body.appendChild(s)})}
+if(!/^[a-z0-9-]{1,40}$/.test(shop)||/^demo-/.test(shop))return fail('This booking link is not complete. Ask the shop for its booking link.');
+fetch(API+'/api/shops/'+shop+'/page').then(function(r){if(r.status===404)throw 'missing';if(!r.ok)throw 'down';return r.json()}).then(function(d){
+  var svcs=d.services||[],staff=d.staff||[];
+  window.IND=['tattoo','massage','grooming','detailing','cleaning'].indexOf(d.industry)>=0?d.industry:'tattoo';
+  window.PROSPECT={live:true,shop:d.shop,biz:e(d.name),bizText:String(d.name||''),kind:'Book online',tag:'Online booking',about:e(d.about),addr:e(d.address),addrText:String(d.address||''),phone:e(d.phone),
+    open:d.open/60,close:d.close/60,closed:d.closed||[],step:d.step||30,holidays:!!d.holidays,hoursNote:d.holidays?'Closed on major holidays.':' ',
+    policy:e(d.policy||'Ask the shop about changes and cancellations.'),
+    services:svcs.map(function(x){return{id:x.id,name:e(x.name),min:x.min,price:x.price,deposit:x.deposit,desc:''}}),addons:[],
+    staff:(staff.length?staff:['Any staff']).map(function(n,k){return{name:n,role:'',bio:'',tags:[],hue:(k*67)%360,svcs:svcs.map(function(x,i){return !staff.length||(x.staff||[]).indexOf(n)>=0?i:-1}).filter(function(i){return i>=0})}}),
+    intake:[],gallery:null,reviews:null,rating:[0,0],zone:null,recurring:false,photo:null,logo:null,photos:null};
+  document.title=String(d.name||'')+' · Book online';
+  return load('../demo/presets.js').then(function(){return load('../demo/engine.js')});
+}).catch(function(x){fail(x==='missing'?'This booking page is not set up yet.':'The booking page is not available right now. Please try again in a few minutes.')});
+})();
+</script></body></html>
