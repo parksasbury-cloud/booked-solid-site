@@ -5,13 +5,13 @@
 (function(){
 var API='https://booked-api-w3kvqqmraq-uc.a.run.app',shop=(new URLSearchParams(location.search).get('shop')||'').toLowerCase();
 var e=function(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
-function fail(t){var p=document.createElement('p');p.style.cssText='padding:24px;font:16px/1.5 system-ui,sans-serif';p.textContent=t;var a=document.getElementById('app');a.innerHTML='';a.appendChild(p)}
+function fail(t){var p=document.createElement('p');p.style.cssText='padding:24px;font:16px/1.5 system-ui,sans-serif';p.textContent=t;var a=document.getElementById('app');a.innerHTML='';a.appendChild(p);a.insertAdjacentHTML('beforeend','<p><a href="mailto:eatsaiofficial@gmail.com">eatsaiofficial@gmail.com</a> · <a href="/privacy.html">Privacy</a></p>')}
 function load(src){return new Promise(function(ok,no){var s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.body.appendChild(s)})}
 if(!/^[a-z0-9-]{1,40}$/.test(shop)||/^demo-/.test(shop))return fail('This booking link is not complete. Ask the shop for its booking link.');
 fetch(API+'/api/shops/'+shop+'/page').then(function(r){if(r.status===404)throw 'missing';if(!r.ok)throw 'down';return r.json()}).then(function(d){
   var svcs=d.services||[],staff=d.staff||[];
   window.IND=['tattoo','massage','grooming','detailing','cleaning'].indexOf(d.industry)>=0?d.industry:'tattoo';
-  window.PROSPECT={live:true,shop:d.shop,biz:e(d.name),bizText:String(d.name||''),kind:'Book online',tag:'Online booking',about:e(d.about),addr:e(d.address),addrText:String(d.address||''),phone:e(d.phone),
+  window.PROSPECT={live:true,tz:d.tz,shop:d.shop,biz:e(d.name),bizText:String(d.name||''),kind:'Book online',tag:'Online booking',about:e(d.about),addr:e(d.address),addrText:String(d.address||''),phone:e(d.phone),
     open:d.open/60,close:d.close/60,closed:d.closed||[],step:d.step||30,holidays:!!d.holidays,hoursNote:d.holidays?'Closed on major holidays.':' ',
     policy:e(d.policy||'Ask the shop about changes and cancellations.'),
     services:svcs.map(function(x){return{id:x.id,name:e(x.name),min:x.min,price:x.price,deposit:x.deposit,desc:''}}),addons:[],

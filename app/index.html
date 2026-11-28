@@ -34,16 +34,16 @@ footer{max-width:720px;margin:0 auto;padding:8px 16px 32px;font-size:13px;color:
 <p class="muted" id="tos" style="font-size:13px">By creating an account you agree to the <a href="/terms.html" target="_blank">Terms</a> (fees: 1% shop fee + 1% client booking fee on deposits).</p>
 <button id="go">Log in</button> <button class="alt" id="sw">Create an account</button>
 <p class="muted"><a href="#" id="fg">Forgot your password?</a></p>
-<p class="muted">Test mode: payments here are Stripe test payments (card 4242 4242 4242 4242).</p>
+
 </div>
 <div id="dash" hidden>
 <div class="card"><h1 id="name"></h1><div class="muted" id="sub"></div></div>
 <div id="msg" class="card" hidden></div>
-<div class="card"><h2>Your plan</h2><p class="muted" style="font-size:13px">Checkout is secure via Stripe. By subscribing you agree to the <a href="/terms.html" target="_blank">Terms</a>: monthly billing, cancel any time.</p><div class="plans" id="plans"></div><p class="err" id="planErr" role="alert"></p></div>
+<div class="card"><h2>Your plan</h2><p class="muted" id="billingMode"></p><p class="muted" style="font-size:13px">Checkout is secure via Stripe. By subscribing you agree to the <a href="/terms.html" target="_blank">Terms</a>: monthly billing, cancel any time.</p><div class="plans" id="plans"></div><p class="err" id="planErr" role="alert"></p></div>
 <form class="card" id="setup"><h2>Your booking page</h2>
 <p class="muted" id="pageLink">Set your services and hours. Your booking page and your phone receptionist both use them, and book into the same calendar.</p>
 <div class="grid2"><label>Time zone<select id="tz"></select></label><label>Start times every<select id="step"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option></select></label>
-<label>Opens<input id="open" type="time" required></label><label>Closes<input id="close" type="time" required></label></div>
+<label>Opens<input id="open" type="time" required></label><label>Closes (00:00 means midnight)<input id="close" type="time" required></label></div>
 <label>Closed on</label><div class="days" id="closed"></div>
 <div class="days"><label><input type="checkbox" id="hol"> Closed on major US holidays</label></div>
 <label>Staff (first names must differ; leave empty if it's just you)<input id="staff" placeholder="e.g. Mara Quinn, Dex Moreno" maxlength="600"></label>
@@ -56,11 +56,11 @@ footer{max-width:720px;margin:0 auto;padding:8px 16px 32px;font-size:13px;color:
 <p class="err" id="setupMsg" role="status"></p><button id="saveSetup">Save booking page</button></form>
 <div class="card" id="phone"><h2>Phone receptionist</h2><p class="muted" id="phoneSt"></p>
 <button id="link" type="button">Link my phone receptionist</button><p class="err" id="phoneErr" role="alert"></p>
-<div id="linkOut" hidden><p class="ok">Linked. Paste these into the Retell agent for your number (Booked Solid can do this for you). The key below is shown only now; linking again makes a new key and the old one stops working.</p>
+<div id="linkOut" hidden><p class="ok">Credentials generated. Paste these into the Retell agent for your number (Booked Solid can do this for you). The key below is shown only now; linking again makes a new key and install the new tools and verify a booking before leaving.</p>
 <label>Tools (Retell custom functions, JSON)<textarea id="tools" readonly></textarea></label><button type="button" class="alt" data-copy="tools">Copy tools</button>
 <label>Agent prompt<textarea id="prompt" readonly></textarea></label><button type="button" class="alt" data-copy="prompt">Copy prompt</button>
 <label>Greeting<input id="greet" readonly></label></div></div>
-<div class="card"><h2>Take deposits</h2><p class="muted" id="cst">Connect Stripe so client deposits go straight to you. Your clients see and pay a 1% booking fee (min $0.50) on top of each deposit; you pay a 1% platform fee. A full deposit refund returns the client's booking fee too.</p><button id="conn">Connect Stripe</button></div>
+<div class="card"><h2>Take deposits</h2><p class="muted" id="cst">Connect a Stripe account for shop payment setup. Arrange each deposit with the client. Your clients see and pay a 1% booking fee (min $0.50) on top of each deposit; you pay a 1% platform fee. A full deposit refund returns the client's booking fee too.</p><button id="conn">Connect Stripe</button></div>
 <div class="card"><h2>Phone messages</h2><div id="msgs" class="muted">No messages yet.</div></div>
 <div class="card"><h2>Your bookings</h2><div id="bk" class="muted">Loading...</div></div>
 </div></main>
@@ -82,47 +82,53 @@ const PL=[['bundle','Booking + AI Receptionist',119],['booking','Booking',49],['
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],TZS=['America/New_York','America/Chicago','America/Denver','America/Phoenix','America/Los_Angeles','America/Anchorage','Pacific/Honolulu'];
 const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-function svcRow(s){const d=document.createElement('div');d.className='svc';d.innerHTML=`<input aria-label="Service name" maxlength="60" required value="${e(s.name||'')}"><input aria-label="Minutes" type="number" min="5" max="720" step="5" required value="${e(s.min||60)}"><input aria-label="Price" type="number" min="0" max="10000" step="0.01" value="${e(s.price??0)}"><input aria-label="Deposit" type="number" min="0" max="5000" step="0.01" value="${e(s.deposit??0)}"><button type="button" class="x" aria-label="Remove service">×</button>`;d.querySelector('button').onclick=()=>d.remove();$('#svcs').appendChild(d)}
+const namesText=names=>names.map(n=>n.includes(',')?'"'+n+'"':n).join(', ');
+const namesFrom=value=>(value.match(/\s*"[^"]*"|[^,]+/g)||[]).map(n=>n.trim().replace(/^"|"$/g,'')).filter(Boolean);
+function svcRow(s){const d=document.createElement('div');d.className='svc';d.innerHTML=`<input aria-label="Service name" maxlength="60" required value="${e(s.name||'')}"><input aria-label="Minutes" type="number" min="5" max="720" step="5" required value="${e(s.min||60)}"><input aria-label="Price" type="number" min="0" max="10000" step="0.01" value="${e(s.price??0)}"><input aria-label="Deposit" type="number" min="0" max="5000" step="0.01" value="${e(s.deposit??0)}"><label>Staff for this service<input aria-label="Staff for this service" placeholder="All staff" value="${e((window.configuredStaff||[]).every(n=>(s.staff||[]).includes(n))?'':namesText(s.staff||[]))}"></label><button type="button" class="x" aria-label="Remove service">×</button>`;d.querySelector('button').onclick=()=>d.remove();$('#svcs').appendChild(d)}
 $('#addSvc').onclick=()=>svcRow({});
 // the plan card: free pilot (no Subscribe), a plan (its name + manage/cancel), or the three plans to choose from
 function plans(m){
   const inPilot=!m.plan&&m.pilotEnd&&Date.parse(m.pilotEnd)>Date.now(),cur=PL.find(p=>p[0]===m.plan);
-  if(m.plan){$('#plans').innerHTML=`<div class="plan"><div><b>${e(cur?cur[1]:m.plan)}</b><div class="muted">${cur?'$'+cur[2]+'/month · ':''}your current plan</div></div><button class="alt" id="manage">Manage or cancel</button></div><p class="muted">Change your card, switch plans or cancel any time${m.canManagePlan?' in the secure Stripe billing page':''}, or email <a href="mailto:${CONTACT}">${CONTACT}</a> and we do it for you.</p>`;
-    $('#manage').onclick=async()=>{$('#planErr').textContent='';try{location.href=(await post('/api/billing/portal',{},1)).url}catch(x){$('#planErr').textContent=x.message||('To change or cancel your plan, email '+CONTACT+'.')}};return}
-  $('#plans').innerHTML=(inPilot?`<p class="muted">Your free pilot of booking and the AI receptionist runs until ${e(new Date(m.pilotEnd).toLocaleDateString())}. Nothing is charged. You choose a plan after it ends.</p>`:'')+PL.map(p=>`<div class="plan"><div><b>${p[1]}</b><div class="muted">$${p[2]}/month</div></div>${inPilot?'':`<button data-p="${p[0]}">Subscribe</button>`}</div>`).join('');
-  document.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{b.disabled=true;$('#planErr').textContent='';try{location.href=(await post('/api/billing/checkout',{plan:b.dataset.p},1)).url}catch(x){$('#planErr').textContent=x.message;b.disabled=false}});
+  $('#billingMode').textContent=m.stripeMode==='test'?'Stripe test mode. No real charges.':m.stripeMode==='live'?'':'Check the billing mode and amount on Stripe before confirming.';
+  if(m.billingPending&&!m.plan){$('#plans').innerHTML=`<p>Your subscription needs attention. <a href="mailto:${CONTACT}">Contact us about billing</a>.</p>`;return}
+  if(m.plan){$('#plans').innerHTML=`<div class="plan"><div><b>${e(cur?cur[1]:m.plan)}</b><div class="muted">${cur?'$'+cur[2]+'/month · ':''}your current plan</div></div></div>${m.billingPending?'<p>Your billing needs attention.</p>':''}<p><a href="mailto:${CONTACT}">Contact us to change or cancel</a> · ${CONTACT}</p>`;return}
+  if(m.bookingVersion!==2){$('#plans').innerHTML=`<p><a href="mailto:${CONTACT}">Contact us to subscribe</a>.</p>`;return}
+  $('#plans').innerHTML=(inPilot?`<p class="muted">Your free pilot of booking and the AI receptionist runs until ${e(new Date(m.pilotEnd).toLocaleDateString())}. You can subscribe now or continue your free pilot.</p>`:'')+PL.map(p=>`<div class="plan"><div><b>${p[1]}</b><div class="muted">$${p[2]}/month</div></div><button data-p="${p[0]}">Subscribe</button></div>`).join('');
+  document.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{document.querySelectorAll('[data-p]').forEach(x=>x.disabled=true);$('#planErr').textContent='';try{location.href=(await post('/api/billing/checkout',{plan:b.dataset.p},1)).url}catch(x){$('#planErr').textContent=x.message;document.querySelectorAll('[data-p]').forEach(x=>x.disabled=false)}});
 }
 function setupForm(m){
   const s=m.setup||{tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||'America/New_York'),open:600,close:1080,closed:[0],step:30,staff:[],services:[{name:'',min:60,price:0,deposit:0}],holidays:true,industry:'tattoo'};
   $('#tz').innerHTML=[...new Set([...TZS,s.tz].filter(Boolean))].map(z=>`<option value="${e(z)}">${e(z.replace('_',' '))}</option>`).join('');$('#tz').value=s.tz;
-  $('#open').value=hm(s.open);$('#close').value=hm(s.close);$('#step').value=String(s.step||30);$('#hol').checked=!!s.holidays;$('#ind').value=s.industry||'tattoo';
+  $('#open').value=hm(s.open);$('#close').value=hm(s.close%1440);$('#step').value=String(s.step||30);$('#hol').checked=!!s.holidays;$('#ind').value=s.industry||'tattoo';
   $('#closed').innerHTML=DAYS.map((d,i)=>`<label><input type="checkbox" value="${i}" ${(s.closed||[]).includes(i)?'checked':''}> ${d}</label>`).join('');
-  $('#staff').value=(s.staff||[]).join(', ');$('#addr').value=s.address||'';$('#ph').value=s.phone||'';$('#about').value=s.about||'';$('#policy').value=s.policy||'';
-  $('#svcs').innerHTML='';(s.services||[]).forEach(svcRow);
+  $('#staff').value=namesText(s.staff||[]);$('#addr').value=s.address||'';$('#ph').value=s.phone||'';$('#about').value=s.about||'';$('#policy').value=s.policy||'';
+  window.configuredStaff=s.staff||[];$('#svcs').innerHTML='';(s.services||[]).forEach(svcRow);
   $('#pageLink').innerHTML=m.bookingPage?`Your booking page: <a href="${e(m.bookingPage)}" target="_blank" rel="noopener">${e(m.bookingPage)}</a>. Your phone receptionist books into the same calendar.`:'Set your services and hours. Your booking page and your phone receptionist both use them, and book into the same calendar.';
 }
 $('#setup').onsubmit=async ev=>{ev.preventDefault();const msg=$('#setupMsg');msg.className='err';msg.textContent='';$('#saveSetup').disabled=true;
-  const body={tz:$('#tz').value,open:$('#open').value,close:$('#close').value,step:+$('#step').value,holidays:$('#hol').checked,industry:$('#ind').value,
-    closed:[...document.querySelectorAll('#closed input:checked')].map(x=>+x.value),staff:$('#staff').value.split(',').map(x=>x.trim()).filter(Boolean),
-    services:[...document.querySelectorAll('#svcs .svc')].map(r=>{const i=r.querySelectorAll('input');return{name:i[0].value,min:+i[1].value,price:+i[2].value||0,deposit:+i[3].value||0}}),
+  const body={tz:$('#tz').value,open:$('#open').value,close:$('#close').value==='00:00'?1440:$('#close').value,step:+$('#step').value,holidays:$('#hol').checked,industry:$('#ind').value,
+    closed:[...document.querySelectorAll('#closed input:checked')].map(x=>+x.value),staff:namesFrom($('#staff').value),
+    services:[...document.querySelectorAll('#svcs .svc')].map(r=>{const i=r.querySelectorAll('input');return{staff:namesFrom(i[4].value),name:i[0].value,min:+i[1].value,price:+i[2].value||0,deposit:+i[3].value||0}}),
     address:$('#addr').value,phone:$('#ph').value,about:$('#about').value,policy:$('#policy').value};
   try{await post('/api/me/setup',body,1);await load();msg.className='ok';msg.textContent='Saved. Your booking page is up to date.'}catch(x){msg.textContent=x.message}finally{$('#saveSetup').disabled=false}};
-$('#link').onclick=async()=>{$('#phoneErr').textContent='';if($('#link').dataset.linked&&!confirm('Make a new phone link? The current one stops working until you paste the new tools into Retell.'))return;
-  try{const j=await post('/api/me/phone-link',{},1);$('#tools').value=JSON.stringify(j.tools,null,1);$('#prompt').value=j.prompt;$('#greet').value=j.begin_message;$('#linkOut').hidden=false;$('#phoneSt').textContent='Linked just now.';$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}catch(x){$('#phoneErr').textContent=x.message}};
-document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{const t=$('#'+b.dataset.copy);t.select();navigator.clipboard&&navigator.clipboard.writeText(t.value).catch(()=>{});b.textContent='Copied'});
+$('#link').onclick=async()=>{$('#phoneErr').textContent='';if($('#link').dataset.linked&&!confirm('Make a new phone link? Install the new tools in Retell and verify the line after generating them.'))return;
+  const button=$('#link');if(button.disabled)return;button.disabled=true;$('#linkOut').hidden=true;
+  try{const j=await post('/api/me/phone-link',{revision:button.dataset.revision||null},1);button.dataset.revision=j.revision;$('#tools').value=JSON.stringify(j.tools,null,1);$('#prompt').value=j.prompt;$('#greet').value=j.begin_message;$('#linkOut').hidden=false;$('#phoneSt').textContent='Credentials generated. Install the tools in Retell and verify a booking.';$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}catch(x){$('#phoneErr').textContent=x.message}finally{button.disabled=false}};
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const t=$('#'+b.dataset.copy);t.select();
+  try{await navigator.clipboard.writeText(t.value);b.textContent='Copied'}catch{b.textContent='Selected · copy manually'}});
 async function load(){
   if(!tok()){$('#auth').hidden=false;$('#dash').hidden=true;$('#out').hidden=true;return}
-  const r=await fetch(API+'/api/me',{headers:H()});if(!r.ok){if(r.status===401){localStorage.removeItem('bsTok');return load()}$('#auth').hidden=true;$('#dash').hidden=false;$('#out').hidden=false;$('#bk').textContent='Could not load your shop right now. Refresh in a minute.';return}
+  const r=await fetch(API+'/api/me',{headers:H()}).catch(()=>null);if(!r||!r.ok){if(r?.status===401){localStorage.removeItem('bsTok');return load()}$('#auth').hidden=true;$('#dash').hidden=false;$('#out').hidden=false;document.querySelectorAll('#dash button,#dash input,#dash select').forEach(x=>x.disabled=true);$('#bk').textContent='Could not load your shop right now. Refresh in a minute.';return}
   const m=await r.json();$('#auth').hidden=true;$('#dash').hidden=false;$('#out').hidden=false;
   $('#name').textContent=m.name;$('#sub').textContent=(m.email||'')+(m.plan?' · plan: '+((PL.find(p=>p[0]===m.plan)||[0,m.plan])[1]):'');
-  plans(m);setupForm(m);
-  $('#phoneSt').textContent=!m.setup?'Save your booking page first. Then link your phone number so the receptionist books into the same calendar.':m.phoneLinked?'Linked'+(m.phoneLinkedAt?' on '+new Date(m.phoneLinkedAt).toLocaleDateString():'')+'. Calls book into the same calendar as your booking page.':'Not linked yet. Link it so calls book into the same calendar as your booking page.';
-  $('#link').disabled=!m.setup;if(m.phoneLinked){$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}
-  $('#cst').textContent=m.stripeConnected?'Stripe account created. Finish or review onboarding any time.':'Connect Stripe so client deposits go straight to you.';
+  plans(m);$('#setup').hidden=!('setup' in m);$('#link').closest('.card').hidden=!('setup' in m);if('setup' in m)setupForm(m);
+  $('#phoneSt').textContent=!m.setup?'Save your booking page first. Then link your phone number so the receptionist books into the same calendar.':m.phoneLinked?'Credentials generated'+(m.phoneLinkedAt?' on '+new Date(m.phoneLinkedAt).toLocaleDateString():'')+'. Install the tools in Retell and verify a booking.':'Not linked yet. Link it so calls book into the same calendar as your booking page.';
+  $('#link').dataset.revision=m.phoneRevision||'';$('#link').disabled=!m.setup;if(m.phoneLinked){$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}
+  $('#cst').textContent=m.stripeConnected?'Stripe account created. Finish or review onboarding any time.':'Connect a Stripe account for shop payment setup. Arrange each deposit with the client.';
   $('#conn').onclick=async()=>{try{location.href=(await post('/api/me/connect',{},1)).url}catch(x){alert(x.message)}};
   const ms=m.messages||[];$('#msgs').innerHTML=ms.length?ms.map(x=>`<div class="row"><div><b>${e(x.name)}</b> <span class="muted">${e(x.phone)}</span><div>${e(x.message)}</div></div><div class="muted">${e(String(x.created||'').slice(0,16).replace('T',' '))}</div></div>`).join(''):'No messages yet. When your phone receptionist takes a message, it shows here.';
-  const bk=m.bookings||[];$('#bk').innerHTML=bk.length?bk.map(b=>`<div class="row"><div><b>${e(b.name)}</b>${b.source==='phone'?'<span class="tag">phone</span>':''}<div class="muted">${e(b.service)}${b.staff?' · '+e(b.staff):''}${+b.deposit?' · $'+e(b.deposit)+' deposit':''}</div></div><div>${e(String(b.start).replace('T',' '))}</div></div>`).join(''):'No bookings yet. Your booking page will show here once clients book.';
-  const q=new URLSearchParams(location.search);if(q.get('subscribed')){$('#msg').hidden=false;$('#msg').textContent=m.plan?'Thanks! Your plan is active.':'Thanks! Your payment went through. Your plan shows here as soon as Stripe confirms it (usually under a minute).'}
+  const bk=m.bookings||[];$('#bk').innerHTML=bk.length?bk.map(b=>`<div class="row"><div><b>${e(b.name)}</b>${b.source==='phone'?'<span class="tag">phone</span>':''}<div class="muted">${e(b.service)} · Ref ${e(b.id)}${b.staff?' · '+e(b.staff):''}${+b.deposit?' · $'+e(b.deposit)+' deposit':''}</div></div><div>${e(String(b.start).replace('T',' '))} ${e(m.setup?.tz||'')}</div></div>`).join(''):'No bookings yet. Your booking page will show here once clients book.';
+  const q=new URLSearchParams(location.search);if(q.get('subscribed')){$('#msg').hidden=false;$('#msg').textContent=m.plan?'Thanks! Your plan is active.':'No active plan is confirmed yet. Refresh to check your billing status.'}
 }
 setMode(RQ.get('reset')?'reset':'login');if(RQ.get('reset')){localStorage.removeItem('bsTok');$('#auth').hidden=false}else load();
 </script></body></html>
