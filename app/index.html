@@ -55,8 +55,8 @@ footer{max-width:720px;margin:0 auto;padding:8px 16px 32px;font-size:13px;color:
 <label>Page style<select id="ind"><option value="tattoo">Tattoo and piercing</option><option value="massage">Massage</option><option value="grooming">Pet grooming</option><option value="detailing">Mobile detailing</option><option value="cleaning">Cleaning</option></select></label>
 <p class="err" id="setupMsg" role="status"></p><button id="saveSetup">Save booking page</button></form>
 <div class="card" id="phone"><h2>Phone receptionist</h2><p class="muted" id="phoneSt"></p>
-<button id="link" type="button">Link my phone receptionist</button><p class="err" id="phoneErr" role="alert"></p>
-<div id="linkOut" hidden><p class="ok">Credentials generated. Paste these into the Retell agent for your number (Booked Solid can do this for you). The key below is shown only now; linking again makes a new key and install the new tools and verify a booking before leaving.</p>
+<button id="link" type="button">Link my phone receptionist</button><button type="button" id="verifyPhone" hidden>Confirm tested phone tools</button><p class="err" id="phoneErr" role="alert"></p>
+<div id="linkOut" hidden><p class="ok">Credentials generated. Paste these into the Retell agent for your number (Booked Solid can do this for you). The key below is shown only now; test every installed tool before confirming this link.</p>
 <label>Tools (Retell custom functions, JSON)<textarea id="tools" readonly></textarea></label><button type="button" class="alt" data-copy="tools">Copy tools</button>
 <label>Agent prompt<textarea id="prompt" readonly></textarea></label><button type="button" class="alt" data-copy="prompt">Copy prompt</button>
 <label>Greeting<input id="greet" readonly></label></div></div>
@@ -91,9 +91,13 @@ function plans(m){
   const inPilot=!m.plan&&m.pilotEnd&&Date.parse(m.pilotEnd)>Date.now(),cur=PL.find(p=>p[0]===m.plan);
   $('#billingMode').textContent=m.stripeMode==='test'?'Stripe test mode. No real charges.':m.stripeMode==='live'?'':'Check the billing mode and amount on Stripe before confirming.';
   if(m.billingPending&&!m.plan){$('#plans').innerHTML=`<p>Your subscription needs attention. <a href="mailto:${CONTACT}">Contact us about billing</a>.</p>`;return}
-  if(m.plan){$('#plans').innerHTML=`<div class="plan"><div><b>${e(cur?cur[1]:m.plan)}</b><div class="muted">${cur?'$'+cur[2]+'/month · ':''}your current plan</div></div></div>${m.billingPending?'<p>Your billing needs attention.</p>':''}<p><a href="mailto:${CONTACT}">Contact us to change or cancel</a> · ${CONTACT}</p>`;return}
-  if(m.bookingVersion!==2){$('#plans').innerHTML=`<p><a href="mailto:${CONTACT}">Contact us to subscribe</a>.</p>`;return}
-  $('#plans').innerHTML=(inPilot?`<p class="muted">Your free pilot of booking and the AI receptionist runs until ${e(new Date(m.pilotEnd).toLocaleDateString())}. You can subscribe now or continue your free pilot.</p>`:'')+PL.map(p=>`<div class="plan"><div><b>${p[1]}</b><div class="muted">$${p[2]}/month</div></div><button data-p="${p[0]}">Subscribe</button></div>`).join('');
+  if(m.plan){$('#plans').innerHTML=`<div class="plan"><div><b>${e(cur?cur[1]:m.plan)}</b><div class="muted">${m.stripeMode==='test'&&cur?'$'+cur[2]+'/month · ':''}your current plan</div></div></div>${m.billingPending?'<p>Your billing needs attention.</p>':''}<p><a href="mailto:${CONTACT}">Contact us to change or cancel</a> · ${CONTACT}</p>`;return}
+  const offers=Array.isArray(m.billingPlans)?m.billingPlans:PL.map(p=>({id:p[0],monthlyCents:null}));
+  const cards=offers.map(offer=>{const plan=PL.find(p=>p[0]===offer.id);if(!plan)return '';
+    const price=Number.isInteger(offer.monthlyCents)?'$'+offer.monthlyCents/100+'/month':'See monthly price at checkout';
+    return `<div class="plan"><div><b>${e(plan[1])}</b><div class="muted">${price}</div></div><button data-p="${e(plan[0])}">Subscribe</button></div>`;
+  }).join('');
+  $('#plans').innerHTML=(inPilot?`<p class="muted">Your free pilot runs until ${e(new Date(m.pilotEnd).toLocaleDateString())}. You can subscribe now or continue your free pilot.</p>`:'')+(cards||`<p><a href="mailto:${CONTACT}">Contact us about available plans</a>.</p>`);
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{document.querySelectorAll('[data-p]').forEach(x=>x.disabled=true);$('#planErr').textContent='';try{location.href=(await post('/api/billing/checkout',{plan:b.dataset.p},1)).url}catch(x){$('#planErr').textContent=x.message;document.querySelectorAll('[data-p]').forEach(x=>x.disabled=false)}});
 }
 function setupForm(m){
@@ -113,7 +117,9 @@ $('#setup').onsubmit=async ev=>{ev.preventDefault();const msg=$('#setupMsg');msg
   try{await post('/api/me/setup',body,1);await load();msg.className='ok';msg.textContent='Saved. Your booking page is up to date.'}catch(x){msg.textContent=x.message}finally{$('#saveSetup').disabled=false}};
 $('#link').onclick=async()=>{$('#phoneErr').textContent='';if($('#link').dataset.linked&&!confirm('Make a new phone link? Install the new tools in Retell and verify the line after generating them.'))return;
   const button=$('#link');if(button.disabled)return;button.disabled=true;$('#linkOut').hidden=true;
-  try{const j=await post('/api/me/phone-link',{revision:button.dataset.revision||null},1);button.dataset.revision=j.revision;$('#tools').value=JSON.stringify(j.tools,null,1);$('#prompt').value=j.prompt;$('#greet').value=j.begin_message;$('#linkOut').hidden=false;$('#phoneSt').textContent='Credentials generated. Install the tools in Retell and verify a booking.';$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}catch(x){$('#phoneErr').textContent=x.message}finally{button.disabled=false}};
+  try{const j=await post('/api/me/phone-link',{revision:button.dataset.revision||null},1);button.dataset.revision=j.revision;$('#tools').value=JSON.stringify(j.tools,null,1);$('#prompt').value=j.prompt;$('#greet').value=j.begin_message;$('#linkOut').hidden=false;$('#verifyPhone').hidden=false;$('#phoneSt').textContent='Credentials generated. Install the tools in Retell and verify a booking.';$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}catch(x){$('#phoneErr').textContent=x.message}finally{button.disabled=false}};
+$('#verifyPhone').onclick=async()=>{const button=$('#verifyPhone');button.disabled=true;
+  try{await post('/api/me/phone-link',{revision:$('#link').dataset.revision,confirm:true},1);$('#linkOut').hidden=true;$('#phoneErr').textContent='';await load()}catch(x){$('#phoneErr').textContent=x.message}finally{button.disabled=false}};
 document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const t=$('#'+b.dataset.copy);t.select();
   try{await navigator.clipboard.writeText(t.value);b.textContent='Copied'}catch{b.textContent='Selected · copy manually'}});
 async function load(){
@@ -122,8 +128,9 @@ async function load(){
   const m=await r.json();$('#auth').hidden=true;$('#dash').hidden=false;$('#out').hidden=false;
   $('#name').textContent=m.name;$('#sub').textContent=(m.email||'')+(m.plan?' · plan: '+((PL.find(p=>p[0]===m.plan)||[0,m.plan])[1]):'');
   plans(m);$('#setup').hidden=!('setup' in m);$('#link').closest('.card').hidden=!('setup' in m);if('setup' in m)setupForm(m);
-  $('#phoneSt').textContent=!m.setup?'Save your booking page first. Then link your phone number so the receptionist books into the same calendar.':m.phoneLinked?'Credentials generated'+(m.phoneLinkedAt?' on '+new Date(m.phoneLinkedAt).toLocaleDateString():'')+'. Install the tools in Retell and verify a booking.':'Not linked yet. Link it so calls book into the same calendar as your booking page.';
-  $('#link').dataset.revision=m.phoneRevision||'';$('#link').disabled=!m.setup;if(m.phoneLinked){$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}
+  $('#phoneSt').textContent=!m.setup?'Save your booking page first.':m.phonePending?(m.phoneLinked?'The current line is linked. ':'')+'Credentials generated. Test the replacement tools in Retell, then confirm them here.':m.phoneLinked?'Phone tools verified and linked.':'No phone line linked.';
+  $('#verifyPhone').hidden=!m.phonePending;$('#link').dataset.revision=m.phoneRevision||'';$('#link').disabled=!m.setup;
+  $('#link').dataset.linked=(m.phoneLinked||m.phonePending)?'1':'';$('#link').textContent=(m.phoneLinked||m.phonePending)?'Make a new phone link':'Link my phone receptionist';
   $('#cst').textContent=m.stripeConnected?'Stripe account created. Finish or review onboarding any time.':'Connect a Stripe account for shop payment setup. Arrange each deposit with the client.';
   $('#conn').onclick=async()=>{try{location.href=(await post('/api/me/connect',{},1)).url}catch(x){alert(x.message)}};
   const ms=m.messages||[];$('#msgs').innerHTML=ms.length?ms.map(x=>`<div class="row"><div><b>${e(x.name)}</b> <span class="muted">${e(x.phone)}</span><div>${e(x.message)}</div></div><div class="muted">${e(String(x.created||'').slice(0,16).replace('T',' '))}</div></div>`).join(''):'No messages yet. When your phone receptionist takes a message, it shows here.';

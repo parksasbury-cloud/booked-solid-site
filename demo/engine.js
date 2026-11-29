@@ -27,8 +27,8 @@ const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Stri
 const dlong=d=>d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
 function shopNow(){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:P.tz||'America/Los_Angeles',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',hourCycle:'h23'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
- return new Date(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute)}
-const today=shopNow();today.setHours(0,0,0,0);
+ return {day:new Date(+parts.year,+parts.month-1,+parts.day,12),minute:+parts.hour*60+ +parts.minute}}
+const today=shopNow().day;today.setHours(0,0,0,0);
 const nth=(y,m,dow,n)=>{const d=new Date(y,m,1);let c=0;while(1){if(d.getDay()===dow&&++c===n)return d.getDate();d.setDate(d.getDate()+1)}};
 const lastMon=(y,m)=>{const d=new Date(y,m+1,0);while(d.getDay()!==1)d.setDate(d.getDate()-1);return d.getDate()};
 function holiday(d){const y=d.getFullYear(),m=d.getMonth(),n=d.getDate();
@@ -93,8 +93,8 @@ function avatar(x){return svg(80,80,`<rect width="80" height="80" fill="${hsl(x.
 /* ---------- render ---------- */
 function hoursText(){const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],o=[];for(let i=0;i<7;i++)o.push(P.closed.includes(i)?'Closed':fmt(P.open*60)+' – '+fmt(P.close*60));
  const out=[];let s=0;for(let i=1;i<=7;i++){if(i===7||o[i]!==o[s]){out.push(`<div><span>${days[s]}${i-1>s?' – '+days[i-1]:''}</span><b>${o[s]}</b></div>`);s=i}}return out.join('')}
-const isOpenNow=()=>{const n=shopNow(),m=n.getHours()*60+n.getMinutes();return!P.closed.includes(n.getDay())&&(!(P.holidays||!P.live)||!holiday(n))&&m>=P.open*60&&m<P.close*60};
-const dial=String(P.phone||'').trim(),tel=/^\+?[\d ()-]+$/.test(dial)&&/^\d{7,15}$/.test(dial.replace(/\D/g,''))?(dial.startsWith('+')?'+':'')+dial.replace(/\D/g,''):'';
+const isOpenNow=()=>{const {day:n,minute:m}=shopNow();return!P.closed.includes(n.getDay())&&(!(P.holidays||!P.live)||!holiday(n))&&m>=P.open*60&&m<P.close*60};
+const dial=String(P.phone||'').trim(),tel=/^\+?[\d ().-]+$/.test(dial)&&/^\d{7,15}$/.test(dial.replace(/\D/g,''))?(dial.startsWith('+')?'+':'')+dial.replace(/\D/g,''):'';
 function business(){window.__cv=P.photo?cover():'';return`<div class="hero${P.photo?" ph":""}">${P.photo?`<img class="cover pic" src="${P.photo}" alt="${P.biz}" referrerpolicy="no-referrer" loading="eager" onerror="const h=this.parentNode;this.remove();h.classList.remove('ph');h.insertAdjacentHTML('afterbegin',window.__cv)">`:cover()}${P.live?'':`<span class="badge">${P.prospect?'Demo made for '+P.biz+' by Booked Solid':'Sample business · Booked Solid demo'}</span>`}${P.photo?`<span class="credit">Photo: ${P.photoCredit}</span>`:''}</div>
 ${P.prospect?turnon():''}<section class="biz"><div class="logo${P.logo?" img":""}" aria-hidden="true">${P.logo?`<img src="${P.logo}" alt="" referrerpolicy="no-referrer" onerror="const h=this.parentNode;this.remove();h.classList.remove('img');h.textContent='${P.biz[0].replace(/'/g,"")}'">`:P.biz[0]}</div><div class="bt"><h1>${P.biz}</h1><p class="kind">${P.kind}</p>${P.prospect||P.live?(P.ratingText?`<p class="rate">${P.ratingText}</p>`:''):`<p class="rate">${stars(P.rating[0])} <b>${P.rating[0]}</b> · ${P.rating[1]} sample reviews</p>`}</div>
 <div class="acts">${tel?`<a class="btn" href="tel:${tel}">Call</a>`:''}${P.addr?`<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(P.addrText||P.addr)}">Directions</a>`:''}<a class="btn pri" href="#book">Book now</a></div>
@@ -113,7 +113,7 @@ function booking(){let n=0;const s=st.svc;let out=`<div id="book" class="bk-titl
  if(adds.length)out+=step(++n,'Add-ons <small>optional</small>',`<div class="grid">${adds.map(({a,i})=>`<button class="card sm ${st.add.has(i)?'on':''}" data-add="${i}" aria-pressed="${st.add.has(i)}"><b>${st.add.has(i)?'✓ ':'+ '}${a.name}</b><span class="m">${a.price?'+'+money(a.price):'Included'}${a.min?' · +'+a.min+' min':''}</span></button>`).join('')}</div>`,st.add.size>0);
  if(P.zone)out+=step(++n,'Do we come to you?',`<form id="zf" class="zip"><label>Your ZIP code<input id="zi" inputmode="numeric" maxlength="5" autocomplete="postal-code" value="${st.zip}" placeholder="e.g. ${P.zone.eg}"></label><button class="btn pri">Check</button></form>${st.zipTried?(st.zipOk?`<p class="good">✓ Yes, ${st.zip} is inside our ${P.zone.label}.</p>`:`<p class="bad">Sorry, ${st.zip||'that ZIP'} is outside our ${P.zone.label}. We serve: ${P.zone.zips.join(', ')}.</p>`):`<p class="hn">We serve ${P.zone.zips.length} ZIP codes. Try ${P.zone.eg}.</p>`}`,st.zipOk);
  if(P.zone&&!st.zipOk)return out;
- if(P.recurring)out+=step(++n,'How often?',`<div class="pills">${[['once','Just once'],['weekly','Weekly'],['biweekly','Every 2 weeks'],['monthly','Monthly']].map(([k,l])=>`<button class="pill ${st.freq===k?'on':''}" data-freq="${k}" aria-pressed="${st.freq===k}">${l}</button>`).join('')}</div>${st.freq!=='once'?'<p class="hn">Same crew each visit. Skip or pause with 48 hours notice. (Sample: 10% off recurring.)</p>':''}`,true);
+ if(P.prospect&&P.recurring)out+=step(++n,'How often?',`<div class="pills">${[['once','Just once'],['weekly','Weekly'],['biweekly','Every 2 weeks'],['monthly','Monthly']].map(([k,l])=>`<button class="pill ${st.freq===k?'on':''}" data-freq="${k}" aria-pressed="${st.freq===k}">${l}</button>`).join('')}</div>${st.freq!=='once'?'<p class="hn">Same crew each visit. Skip or pause with 48 hours notice. (Sample: 10% off recurring.)</p>':''}`,true);
  const sf=staffFor(s.i);
  out+=step(++n,P.words.staff,`<div class="grid">${sf.length>1?`<button class="card sm ${st.staff==='any'?'on':''}" data-staff="any" aria-pressed="${st.staff==='any'}"><b>First available</b><span class="m">Soonest opening with anyone</span></button>`:''}${sf.map(x=>`<button class="card sm ${st.staff===x.name?'on':''}" data-staff="${esc(x.name)}" aria-pressed="${st.staff===x.name}"><b>${esc(x.name)}</b><span class="m">${x.role}</span></button>`).join('')}</div>`,!!st.staff);
  if(!st.staff)return out;
@@ -139,10 +139,10 @@ function bfee(d){return d?Math.max(0.5,Math.round(d)/100):0}
 function form(){const s=st.svc,due=s.deposit||0,bf=P.live?0:bfee(due);
  const fld=q=>q.type==='check'?`<label class="chk"><input type="checkbox" required> <span>${q.opts}</span></label>`:`<label>${q.q}${q.type==='select'?`<select>${q.opts.map(o=>`<option>${o}</option>`).join('')}</select>`:q.type==='area'?'<textarea rows="2"></textarea>':q.type==='file'?'<input type="file" accept="image/*" disabled>':'<input>'}</label>`;
  const add=[...st.add].map(i=>`<div><span>${P.addons[i].name}</span><b>${P.addons[i].price?money(P.addons[i].price):'Included'}</b></div>`).join('');
- return`<form id="f" autocomplete="off"><div class="two"><label>Full name<input required autocomplete="name"></label><label>Phone<input type="tel" required autocomplete="tel"></label></div><label>Email<input type="email" required autocomplete="email"></label>${P.intake.map(fld).join('')}
- <div class="sum"><h4>Your appointment</h4><p><b>${s.name}</b> with ${esc(st.staff==='any'?'First available':st.staff)}<br>${dlong(new Date(st.day+'T00:00:00'))} at ${fmt(st.time)} · ${durTxt(dur())}${st.freq!=='once'?'<br>Repeats '+({weekly:'every week',biweekly:'every 2 weeks',monthly:'every month'})[st.freq]:''}</p><div><span>${s.name}</span><b>${s.price?money(s.price):'Free'}</b></div>${add}<div class="tot"><span>Total</span><b>${total()?money(total()):'Free'}</b></div>${due?`<div><span>Deposit</span><b>${money(due)}</b></div>${P.live?'':`<div><span>Booking fee (1%, min $0.50)</span><b>${money(bf)}</b></div>`}`:''}${P.live?'':`<div class="due"><span>Due now</span><b>${due?money(due+bf):'$0'}</b></div>`}</div>
- ${P.live?(due?`<p class="hn">The deposit due for this booking is ${money(due)}. ${P.biz} will tell you how to pay it.</p>`:''):due?`<div class="pay"><h4>Pay deposit <span class="demo">DEMO · nothing is charged</span></h4><label>Card number<input value="4242 4242 4242 4242" inputmode="numeric"></label><div class="two"><label>Expires<input value="12 / 29"></label><label>CVC<input value="123"></label></div><p class="hn">This demo uses sample card details.</p></div>`:''}
- <p class="policy"><b>Cancellation policy:</b> ${P.policy}</p><button class="go">${due&&!P.live?'Pay '+money(due+bf)+' (deposit + booking fee) & book':'Confirm booking'}</button></form>`}
+ return`<form id="f" autocomplete="off">${P.live?`<div class="two"><label>Full name<input required autocomplete="name"></label><label>Phone<input type="tel" required autocomplete="tel"></label></div><label>Email<input type="email" required autocomplete="email"></label>${P.intake.map(fld).join('')}`:'<p>This preview uses sample customer details.</p>'}
+ <div class="sum"><h4>Your appointment</h4><p><b>${s.name}</b> with ${esc(st.staff==='any'?'First available':st.staff)}<br>${dlong(new Date(st.day+'T00:00:00'))} at ${fmt(st.time)} · ${durTxt(dur())}${st.freq!=='once'?'<br>Repeats '+({weekly:'every week',biweekly:'every 2 weeks',monthly:'every month'})[st.freq]:''}</p><div><span>${s.name}</span><b>${s.price?money(s.price):'Free'}</b></div>${add}<div class="tot"><span>Total</span><b>${total()?money(total()):'Free'}</b></div>${due?`<div><span>Deposit</span><b>${money(due)}</b></div>${P.live?'':`<div><span>Booking fee (1%, min $0.50)</span><b>${money(bf)}</b></div>`}`:''}${P.live?'':`<div class="due"><span>Sample total due</span><b>${due?money(due+bf):'$0'}</b></div>`}</div>
+ ${P.live?(due?`<p class="hn">The deposit due for this booking is ${money(due)}. ${P.biz} will tell you how to pay it.</p>`:''):due?`<div class="pay"><p class="hn">Sample deposit only. Nothing is charged.</p></div>`:''}
+ <p class="policy"><b>Cancellation policy:</b> ${P.policy}</p><button class="go">${P.live?'Confirm booking':P.prospect?'Preview booking':'Save sample booking'}</button></form>`}
 function turnon(){return`<section class="turnon" id="turnon"><div><b>This is a booking preview for ${P.biz}.</b><span>Clients can choose an appointment and see the deposit due. We set it up for you.</span></div><button class="btn pri big" data-turnon>Turn this on for my shop</button><form class="tform" hidden><label>Best email or phone to reach you<input name="c" required maxlength="120" autocomplete="email" placeholder="you@yourshop.com or 555 123 4567"></label><button class="btn pri" type="submit">Send</button></form><p class="tdone" hidden>Got it. We will email you today to get it live. Nothing is charged.</p></section>`}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-turnon]');if(!b)return;const sec=$('#turnon');if(!sec)return;sec.scrollIntoView({behavior:'smooth',block:'center'});sec.querySelector('.tform').hidden=false;b.hidden=b.closest('#turnon')===sec;const i=sec.querySelector('input');i&&i.focus()});
 document.addEventListener('submit',async e=>{
@@ -185,10 +185,11 @@ const foot=()=>(P.live?`Online booking by <a href="/">Booked Solid</a>`:P.prospe
 function render(){
  const tabs=P.live?'':`<nav class="top"><span>Booked Solid demo · sample data</span><div class="seg" role="tablist"><button role="tab" aria-selected="${st.view==='customer'}" data-view="customer">Customer view</button><button role="tab" aria-selected="${st.view==='owner'}" data-view="owner">Owner view</button></div></nav>`;
  let main;if(st.view==='owner')main=owner();else if(st.done)main=confirmation();else main=business()+gallery()+staffCards()+`<section class="sec bk">${booking()}</section>`+reviews();
- $('#app').innerHTML=tabs+'<main>'+main+'</main><footer>'+foot()+'</footer>';
+ $('#app').innerHTML=tabs+'<main>'+receiptNotice()+main+'</main><footer>'+foot()+'</footer>';
  bind();if(st.view==='owner')loadLive()}
 const q=new URLSearchParams(location.search),auto=q.has('auto');
 function bind(){
+ const check=$('[data-check]');if(check)check.onclick=resume;
  $$('[data-view]').forEach(b=>b.onclick=()=>{st.view=b.dataset.view;render();scrollTo(0,0)});
  $$('[data-svc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.svc;st.svc={...P.services[i],i};st.add=new Set();if(st.staff&&st.staff!=='any'&&!staffFor(i).some(x=>x.name===st.staff))st.staff=null;st.day=null;st.time=null;st.avail={};render()});
  $$('[data-add]').forEach(b=>b.onclick=()=>{const i=+b.dataset.add;st.add.has(i)?st.add.delete(i):st.add.add(i);st.time=null;st.avail={};render();loadTimes(st.day)});
@@ -198,45 +199,74 @@ function bind(){
  $$('[data-m]').forEach(b=>b.onclick=()=>{st.month+=+b.dataset.m;render()});
  $$('[data-day]').forEach(b=>b.onclick=()=>{st.day=b.dataset.day;st.time=null;render();loadTimes(st.day)});
  $$('[data-time]').forEach(b=>b.onclick=()=>{st.time=+b.dataset.time;st.bookingError='';render();const f=$('#f');if(f)f.scrollIntoView({behavior:'smooth',block:'start'})});
- $$('[data-restart]').forEach(b=>b.onclick=()=>{Object.assign(st,{svc:null,add:new Set(),staff:null,day:null,time:null,done:false,freq:'once',avail:{},result:null});render();scrollTo(0,0)});
+ $$('[data-restart]').forEach(b=>b.onclick=()=>{Object.assign(st,{receipts:null,svc:null,add:new Set(),staff:null,day:null,time:null,done:false,freq:'once',avail:{},result:null});render();scrollTo(0,0)});
  const zf=$('#zf');if(zf)zf.onsubmit=e=>{e.preventDefault();st.zip=$('#zi').value.trim();st.zipTried=true;st.zipOk=P.zone.zips.includes(st.zip);render()};
  const f=$('#f');if(f)f.onsubmit=async e=>{e.preventDefault();window.__bsPing&&window.__bsPing('book');const i=f.querySelectorAll('input:not([type=checkbox])'),w=st.staff==='any'?slotWho():st.staff;
   const fin=()=>{st.done=true;render();scrollTo(0,0)};
   if(P.prospect)return fin();
-  const btn=f.querySelector('button.go'),say=t=>{let p=f.querySelector('.bkerr');if(!p){p=document.createElement('p');p.className='bkerr hn';p.setAttribute('role','alert');f.appendChild(p)}p.textContent=t};if(st.saving)return;st.saving=true;if(btn)btn.disabled=true;document.querySelector('main').inert=true;
+  const btn=f.querySelector('button.go'),say=t=>{let p=f.querySelector('.bkerr');if(!p){p=document.createElement('p');p.className='bkerr hn';p.setAttribute('role','alert');f.appendChild(p)}p.textContent=t};if(st.saving||st.recovering)return;st.saving=true;if(btn)btn.disabled=true;document.querySelector('main').inert=true;
   const start=st.day+'T'+String(Math.floor(st.time/60)).padStart(2,'0')+':'+String(st.time%60).padStart(2,'0');
   /* live pages send only what the client chose: the API takes price, deposit and length from the shop's own setup */
   const body=P.live?{name:i[0].value,contact:i[1].value+' '+i[2].value,serviceId:st.svc.id,addons:[...st.add].map(k=>P.addons[k].id),staff:st.staff==='any'?'any':st.staff,start,
     notes:[...f.querySelectorAll('label')].slice(3).map(l=>{const x=l.querySelector('input,select,textarea');return x&&x.type!=='checkbox'&&x.value?l.firstChild.textContent.trim()+': '+x.value:''}).filter(Boolean).join('\n')}
-   :{name:i[0].value,contact:i[1].value+' '+i[2].value,service:st.svc.name+[...st.add].map(k=>' + '+P.addons[k].name).join(''),staff:w,start,duration:dur(),price:total(),deposit:st.svc.deposit||0};
+   :{name:'Sample visitor',contact:'',service:st.svc.name+[...st.add].map(k=>' + '+P.addons[k].name).join(''),staff:w,start,duration:dur(),price:total(),deposit:st.svc.deposit||0};
   const chosen=JSON.stringify([P.shop||window.IND,body]);
   if(st.lastSelection!==chosen){st.lastSelection=chosen;st.requestId=crypto.randomUUID()}
   let receiptKey;
   try{const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(chosen));
     receiptKey='bs-pending-'+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
-    st.requestId=sessionStorage.getItem(receiptKey)||st.requestId;sessionStorage.setItem(receiptKey,st.requestId);sessionStorage.setItem(pendingReceipt,JSON.stringify({id:st.requestId,key:receiptKey}));
+    st.requestId=sessionStorage.getItem(receiptKey)||st.requestId;sessionStorage.setItem(receiptKey,st.requestId);rememberReceipt({id:st.requestId,key:receiptKey});
   }catch{}
   body.requestId=st.requestId;
   fetch(API+'/api/shops/'+(P.live?P.shop:'demo-'+window.IND)+'/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-   .then(async r=>{const j=await r.json().catch(()=>({}));if(r.ok&&j.id){try{if(receiptKey)sessionStorage.removeItem(receiptKey);sessionStorage.removeItem(pendingReceipt)}catch{}st.lastSelection=null;st.result={...(!P.live?{start:body.start,service:body.service,staff:body.staff,duration:body.duration,deposit:body.deposit}:{}),...j};return fin()}say(j.error||'Could not save this booking. Try again.');if(btn)btn.disabled=false;if(P.live&&r.status===409){st.bookingError=j.error||'That time was taken. Pick another time.';st.time=null;loadTimes(st.day)}})
+   .then(async r=>{const j=await r.json().catch(()=>({}));if(r.ok&&j.id){try{forgetReceipt(st.requestId,receiptKey)}catch{}st.lastSelection=null;st.result={...(!P.live?{start:body.start,service:body.service,staff:body.staff,duration:body.duration,deposit:body.deposit}:{}),...j};return fin()}say(j.error||'Could not save this booking. Try again.');if(btn)btn.disabled=false;if(P.live&&r.status===409){st.bookingError=j.error||'That time was taken. Pick another time.';st.time=null;loadTimes(st.day)}})
    .catch(()=>{say('Could not confirm whether this appointment was saved. Contact the shop if you cannot recover your reference.');if(btn)btn.disabled=false}).finally(()=>{st.saving=false;document.querySelector('main').inert=false})};
  $$('.ba').forEach(fig=>{const r=fig.querySelector('input'),a=fig.querySelector('.ba-after'),l=fig.querySelector('.ba-line');r.oninput=()=>{a.style.clipPath=`inset(0 0 0 ${r.value}%)`;l.style.left=r.value+'%'}})}
 if(q.get('view')==='owner'&&!P.live)st.view='owner';
 if(auto&&!P.live){const i=+(q.get('svc')||1);st.svc={...P.services[i],i};if(q.has('add'))q.get('add').split(',').forEach(k=>st.add.add(+k));
- if(P.zone){st.zip=P.zone.eg;st.zipOk=st.zipTried=true}if(q.get('freq'))st.freq=q.get('freq');
+ if(P.zone){st.zip=P.zone.eg;st.zipOk=st.zipTried=true}if(P.prospect&&q.get('freq'))st.freq=q.get('freq');
  st.staff=q.get('staff')==='any'?'any':staffFor(i)[0].name;
  for(let d=1;d<60;d++){const dt=new Date(today);dt.setDate(today.getDate()+d);if(dayState(dt).ok){st.day=key(dt);st.month=(dt.getFullYear()-today.getFullYear())*12+dt.getMonth()-today.getMonth();break}}
  const free=slotsFor(new Date(st.day+'T00:00:00')).filter(x=>x.free);if(q.get('auto')!=='cal'&&free.length)st.time=free[Math.min(+(q.get('t')||2),free.length-1)].m;
  if(q.get('auto')==='done')st.done=true}
 const shopId=P.live?P.shop:'demo-'+window.IND,pendingReceipt='bs-receipt-'+shopId;
+function pendingList(){
+ try{const value=JSON.parse(sessionStorage.getItem(pendingReceipt)||'[]');return (Array.isArray(value)?value:[value]).filter(x=>x&&typeof x.id==='string')}catch{return []}
+}
+function rememberReceipt(entry){
+ const pending=pendingList().filter(x=>x.id!==entry.id);pending.push(entry);
+ sessionStorage.setItem(pendingReceipt,JSON.stringify(pending));
+}
+function forgetReceipt(id,key){
+ const rest=pendingList().filter(x=>x.id!==id);
+ if(rest.length)sessionStorage.setItem(pendingReceipt,JSON.stringify(rest));else sessionStorage.removeItem(pendingReceipt);
+ if(key)sessionStorage.removeItem(key);
+}
+function receiptNotice(){
+ if(st.view==='owner'||!st.receipts?.length)return '';
+ const rows=st.receipts.map(x=>'<li>'+esc(x.message)+(x.reference?' Reference <b>'+esc(x.reference)+'</b>.':'')+'</li>').join('');
+ return '<section aria-live="polite"><h2>Previous booking requests</h2><ul>'+rows+'</ul>'+(st.recovering?'':'<button type="button" data-check>Check again</button>')+'</section>';
+}
 async function resume(){
- let pending;try{pending=JSON.parse(sessionStorage.getItem(pendingReceipt)||'null')}catch{}
- if(pending&&!P.prospect&&st.view!=='owner'){
-   try{const response=await fetch(API+'/api/shops/'+shopId+'/booking-receipt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:pending.id})});
-     if(response.ok){const saved=await response.json();if(saved.id){st.result=saved;st.done=true;sessionStorage.removeItem(pendingReceipt);sessionStorage.removeItem(pending.key)}}
+ const pending=pendingList();
+ if(!pending.length||P.prospect||st.view==='owner'){render();return}
+ st.recovering=true;st.receipts=pending.map(()=>({message:'Checking your previous booking…'}));render();
+ await Promise.all(pending.map(async(entry,index)=>{
+   let message='Could not confirm this booking. Check again or contact the shop before booking another time.';
+   try{
+     const response=await fetch(API+'/api/shops/'+shopId+'/booking-receipt',{method:'POST',signal:AbortSignal.timeout(6000),headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:entry.id})});
+     const saved=await response.json();
+     if(response.ok&&saved.id){
+       st.receipts[index]={message:'Booking saved.',reference:saved.id};
+       if(pending.length===1){st.result=saved;st.done=true;forgetReceipt(entry.id,entry.key)}
+       return;
+     }
+     if(response.status===409&&saved.id){st.receipts[index]={message:saved.error||'Contact the shop about this appointment.',reference:saved.id};return}
+     if(response.status===404)message='No saved appointment found for this request. Check again or retry the original selection.';
    }catch{}
- }
- render();
+   st.receipts[index]={message};
+ }));
+ st.recovering=false;render();
 }
 resume();
 })();
