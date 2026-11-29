@@ -151,7 +151,7 @@ document.addEventListener('submit',async e=>{
  const id=(location.pathname.match(/\/p\/([a-f0-9]{10})\//)||[])[1];button.disabled=true;message.hidden=true;
  try{
    const r=await fetch(API+'/api/demo-view',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,ev:'turnon',contact:f.c.value.trim(),own:localStorage.getItem('bs_own')?1:0})});
-   if(r.status===204){message.textContent='Receipt unavailable. For confirmation, email '+CONTACT+'.';return}
+   if(r.status===204){message.textContent='Request submitted. For confirmation, email '+CONTACT+'.';return}
    if(!r.ok||!(await r.json()).received)throw new Error();
    f.hidden=true;message.textContent='Request received. The Booked Solid team will follow up.';
  }catch{message.textContent='Could not confirm your request. Try again or email '+CONTACT+'.'}
@@ -190,6 +190,7 @@ function render(){
 const q=new URLSearchParams(location.search),auto=q.has('auto');
 function bind(){
  const check=$('[data-check]');if(check)check.onclick=resume;
+ const ack=$('[data-ack]');if(ack)ack.onclick=()=>{for(const entry of pendingList())rememberReceipt({...entry,checked:true});st.receipts=null;st.bookingError='';render()};
  $$('[data-view]').forEach(b=>b.onclick=()=>{st.view=b.dataset.view;render();scrollTo(0,0)});
  $$('[data-svc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.svc;st.svc={...P.services[i],i};st.add=new Set();if(st.staff&&st.staff!=='any'&&!staffFor(i).some(x=>x.name===st.staff))st.staff=null;st.day=null;st.time=null;st.avail={};render()});
  $$('[data-add]').forEach(b=>b.onclick=()=>{const i=+b.dataset.add;st.add.has(i)?st.add.delete(i):st.add.add(i);st.time=null;st.avail={};render();loadTimes(st.day)});
@@ -204,7 +205,7 @@ function bind(){
  const f=$('#f');if(f)f.onsubmit=async e=>{e.preventDefault();window.__bsPing&&window.__bsPing('book');const i=f.querySelectorAll('input:not([type=checkbox])'),w=st.staff==='any'?slotWho():st.staff;
   const fin=()=>{st.done=true;render();scrollTo(0,0)};
   if(P.prospect)return fin();
-  const btn=f.querySelector('button.go'),say=t=>{let p=f.querySelector('.bkerr');if(!p){p=document.createElement('p');p.className='bkerr hn';p.setAttribute('role','alert');f.appendChild(p)}p.textContent=t};if(st.saving||st.recovering)return;st.saving=true;if(btn)btn.disabled=true;document.querySelector('main').inert=true;
+  const btn=f.querySelector('button.go'),say=t=>{let p=f.querySelector('.bkerr');if(!p){p=document.createElement('p');p.className='bkerr hn';p.setAttribute('role','alert');f.appendChild(p)}p.textContent=t};if(st.saving||st.recovering){say('Checking the previous booking. Please wait.');return}st.saving=true;if(btn)btn.disabled=true;
   const start=st.day+'T'+String(Math.floor(st.time/60)).padStart(2,'0')+':'+String(st.time%60).padStart(2,'0');
   /* live pages send only what the client chose: the API takes price, deposit and length from the shop's own setup */
   const body=P.live?{name:i[0].value,contact:i[1].value+' '+i[2].value,serviceId:st.svc.id,addons:[...st.add].map(k=>P.addons[k].id),staff:st.staff==='any'?'any':st.staff,start,
@@ -215,12 +216,19 @@ function bind(){
   let receiptKey;
   try{const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(chosen));
     receiptKey='bs-pending-'+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+    if(pendingList().some(x=>x.key!==receiptKey&&!x.checked)){
+      st.saving=false;btn.disabled=false;say('Check your previous booking before submitting a different appointment.');return;
+    }
     st.requestId=sessionStorage.getItem(receiptKey)||st.requestId;sessionStorage.setItem(receiptKey,st.requestId);rememberReceipt({id:st.requestId,key:receiptKey});
   }catch{}
-  body.requestId=st.requestId;
-  fetch(API+'/api/shops/'+(P.live?P.shop:'demo-'+window.IND)+'/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-   .then(async r=>{const j=await r.json().catch(()=>({}));if(r.ok&&j.id){try{forgetReceipt(st.requestId,receiptKey)}catch{}st.lastSelection=null;st.result={...(!P.live?{start:body.start,service:body.service,staff:body.staff,duration:body.duration,deposit:body.deposit}:{}),...j};return fin()}say(j.error||'Could not save this booking. Try again.');if(btn)btn.disabled=false;if(P.live&&r.status===409){st.bookingError=j.error||'That time was taken. Pick another time.';st.time=null;loadTimes(st.day)}})
-   .catch(()=>{say('Could not confirm whether this appointment was saved. Contact the shop if you cannot recover your reference.');if(btn)btn.disabled=false}).finally(()=>{st.saving=false;document.querySelector('main').inert=false})};
+  body.requestId=st.requestId;const submittedId=body.requestId;
+  fetch(API+'/api/shops/'+(P.live?P.shop:'demo-'+window.IND)+'/bookings',{method:'POST',signal:AbortSignal.timeout(8000),headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+   .then(async r=>{const j=await r.json().catch(()=>({}));if(r.ok&&j.id){try{forgetReceipt(submittedId,receiptKey)}catch{}st.lastSelection=null;st.result={...(!P.live?{start:body.start,service:body.service,staff:body.staff,duration:body.duration,deposit:body.deposit}:{}),...j};return fin()}
+    if([400,404,409].includes(r.status)&&!String(j.error||'').includes('request already used')){
+      forgetReceipt(submittedId,receiptKey);
+    }else{throw new Error('Unconfirmed')}
+    say(j.error||'Could not save this booking. Try again.');if(btn)btn.disabled=false;if(P.live&&r.status===409){st.bookingError=j.error||'That time was taken. Pick another time.';st.time=null;loadTimes(st.day)}})
+   .catch(()=>{st.receipts=[{message:'Could not confirm whether this appointment was saved. Check again or contact the shop before making another booking.'}];st.bookingError=st.receipts[0].message;render()}).finally(()=>{st.saving=false;})};
  $$('.ba').forEach(fig=>{const r=fig.querySelector('input'),a=fig.querySelector('.ba-after'),l=fig.querySelector('.ba-line');r.oninput=()=>{a.style.clipPath=`inset(0 0 0 ${r.value}%)`;l.style.left=r.value+'%'}})}
 if(q.get('view')==='owner'&&!P.live)st.view='owner';
 if(auto&&!P.live){const i=+(q.get('svc')||1);st.svc={...P.services[i],i};if(q.has('add'))q.get('add').split(',').forEach(k=>st.add.add(+k));
@@ -245,7 +253,7 @@ function forgetReceipt(id,key){
 function receiptNotice(){
  if(st.view==='owner'||!st.receipts?.length)return '';
  const rows=st.receipts.map(x=>'<li>'+esc(x.message)+(x.reference?' Reference <b>'+esc(x.reference)+'</b>.':'')+'</li>').join('');
- return '<section aria-live="polite"><h2>Previous booking requests</h2><ul>'+rows+'</ul>'+(st.recovering?'':'<button type="button" data-check>Check again</button>')+'</section>';
+ return '<section aria-live="polite"><h2>Previous booking requests</h2><ul>'+rows+'</ul>'+(st.recovering?'':'<button class="btn" type="button" data-check>Check again</button> <button class="btn" type="button" data-ack>I checked with the shop</button>')+'</section>';
 }
 async function resume(){
  const pending=pendingList();

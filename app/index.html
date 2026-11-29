@@ -92,6 +92,7 @@ function plans(m){
   $('#billingMode').textContent=m.stripeMode==='test'?'Stripe test mode. No real charges.':m.stripeMode==='live'?'':'Check the billing mode and amount on Stripe before confirming.';
   if(m.billingPending&&!m.plan){$('#plans').innerHTML=`<p>Your subscription needs attention. <a href="mailto:${CONTACT}">Contact us about billing</a>.</p>`;return}
   if(m.plan){$('#plans').innerHTML=`<div class="plan"><div><b>${e(cur?cur[1]:m.plan)}</b><div class="muted">${m.stripeMode==='test'&&cur?'$'+cur[2]+'/month · ':''}your current plan</div></div></div>${m.billingPending?'<p>Your billing needs attention.</p>':''}<p><a href="mailto:${CONTACT}">Contact us to change or cancel</a> · ${CONTACT}</p>`;return}
+  if(inPilot&&!Array.isArray(m.billingPlans)){$('#plans').innerHTML=`<p>Your free pilot runs until ${e(new Date(m.pilotEnd).toLocaleDateString())}.</p><p><a href="mailto:${CONTACT}">Contact us about early subscription</a>.</p>`;return}
   const offers=Array.isArray(m.billingPlans)?m.billingPlans:PL.map(p=>({id:p[0],monthlyCents:null}));
   const cards=offers.map(offer=>{const plan=PL.find(p=>p[0]===offer.id);if(!plan)return '';
     const price=Number.isInteger(offer.monthlyCents)?'$'+offer.monthlyCents/100+'/month':'See monthly price at checkout';
@@ -117,9 +118,9 @@ $('#setup').onsubmit=async ev=>{ev.preventDefault();const msg=$('#setupMsg');msg
   try{await post('/api/me/setup',body,1);await load();msg.className='ok';msg.textContent='Saved. Your booking page is up to date.'}catch(x){msg.textContent=x.message}finally{$('#saveSetup').disabled=false}};
 $('#link').onclick=async()=>{$('#phoneErr').textContent='';if($('#link').dataset.linked&&!confirm('Make a new phone link? Install the new tools in Retell and verify the line after generating them.'))return;
   const button=$('#link');if(button.disabled)return;button.disabled=true;$('#linkOut').hidden=true;
-  try{const j=await post('/api/me/phone-link',{revision:button.dataset.revision||null},1);button.dataset.revision=j.revision;$('#tools').value=JSON.stringify(j.tools,null,1);$('#prompt').value=j.prompt;$('#greet').value=j.begin_message;$('#linkOut').hidden=false;$('#verifyPhone').hidden=false;$('#phoneSt').textContent='Credentials generated. Install the tools in Retell and verify a booking.';$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}catch(x){$('#phoneErr').textContent=x.message}finally{button.disabled=false}};
+  try{const j=await post('/api/me/phone-link',{revision:button.dataset.revision||null},1);button.dataset.revision=j.revision;$('#tools').value=JSON.stringify(j.tools,null,1);$('#prompt').value=j.prompt;$('#greet').value=j.begin_message;$('#linkOut').hidden=false;$('#verifyPhone').hidden=!('revision' in j&&button.dataset.verify==='1');$('#phoneSt').textContent='Credentials generated. Install the tools in Retell and verify a booking.';$('#link').dataset.linked='1';$('#link').textContent='Make a new phone link'}catch(x){$('#phoneErr').textContent=x.message}finally{button.disabled=false}};
 $('#verifyPhone').onclick=async()=>{const button=$('#verifyPhone');button.disabled=true;
-  try{await post('/api/me/phone-link',{revision:$('#link').dataset.revision,confirm:true},1);$('#linkOut').hidden=true;$('#phoneErr').textContent='';await load()}catch(x){$('#phoneErr').textContent=x.message}finally{button.disabled=false}};
+  try{const result=await post('/api/me/phone-link',{revision:$('#link').dataset.revision,confirm:true},1);if(result.linked!==true)throw new Error('Refresh and check the phone setup.');$('#linkOut').hidden=true;$('#phoneErr').textContent='';await load()}catch(x){$('#phoneErr').textContent=x.message}finally{button.disabled=false}};
 document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const t=$('#'+b.dataset.copy);t.select();
   try{await navigator.clipboard.writeText(t.value);b.textContent='Copied'}catch{b.textContent='Selected · copy manually'}});
 async function load(){
@@ -128,8 +129,10 @@ async function load(){
   const m=await r.json();$('#auth').hidden=true;$('#dash').hidden=false;$('#out').hidden=false;
   $('#name').textContent=m.name;$('#sub').textContent=(m.email||'')+(m.plan?' · plan: '+((PL.find(p=>p[0]===m.plan)||[0,m.plan])[1]):'');
   plans(m);$('#setup').hidden=!('setup' in m);$('#link').closest('.card').hidden=!('setup' in m);if('setup' in m)setupForm(m);
-  $('#phoneSt').textContent=!m.setup?'Save your booking page first.':m.phonePending?(m.phoneLinked?'The current line is linked. ':'')+'Credentials generated. Test the replacement tools in Retell, then confirm them here.':m.phoneLinked?'Phone tools verified and linked.':'No phone line linked.';
-  $('#verifyPhone').hidden=!m.phonePending;$('#link').dataset.revision=m.phoneRevision||'';$('#link').disabled=!m.setup;
+  $('#phoneSt').textContent=!m.setup?'Save your booking page first.':m.phonePending?(m.phoneLinked?'The current line is linked. ':'')+'Credentials generated. Test the replacement tools in Retell, then confirm them here.':m.phoneLinked?(m.phoneConfirmed?'Phone tools verified and linked.':'An existing phone line is linked.'):'No phone line linked.';
+  $('#link').dataset.verify=Array.isArray(m.phoneChecks)?'1':'0';
+  if(m.phonePending&&Array.isArray(m.phoneChecks)){const needed=['shop_info','availability','book','reschedule','cancel','message','transfer'].filter(t=>!m.phoneChecks.includes(t));$('#phoneSt').textContent+=needed.length?' Still to test: '+needed.join(', ')+'.':' All checks recorded.'}
+  $('#verifyPhone').hidden=!m.phonePending||!Array.isArray(m.phoneChecks);$('#link').dataset.revision=m.phoneRevision||'';$('#link').disabled=!m.setup;
   $('#link').dataset.linked=(m.phoneLinked||m.phonePending)?'1':'';$('#link').textContent=(m.phoneLinked||m.phonePending)?'Make a new phone link':'Link my phone receptionist';
   $('#cst').textContent=m.stripeConnected?'Stripe account created. Finish or review onboarding any time.':'Connect a Stripe account for shop payment setup. Arrange each deposit with the client.';
   $('#conn').onclick=async()=>{try{location.href=(await post('/api/me/connect',{},1)).url}catch(x){alert(x.message)}};
