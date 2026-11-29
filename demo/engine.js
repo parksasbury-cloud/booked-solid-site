@@ -190,7 +190,16 @@ function render(){
 const q=new URLSearchParams(location.search),auto=q.has('auto');
 function bind(){
  const check=$('[data-check]');if(check)check.onclick=resume;
- const ack=$('[data-ack]');if(ack)ack.onclick=()=>{for(const entry of pendingList())rememberReceipt({...entry,checked:true});st.receipts=null;st.bookingError='';render()};
+ const ack=$('[data-ack]');if(ack)ack.onclick=()=>{
+   const cancelled=new Set((st.receipts||[]).map(receipt=>receipt.cancelledRequest).filter(Boolean));
+   for(const entry of pendingList()){
+     if(cancelled.has(entry.id)){
+       forgetReceipt(entry.id,entry.key);
+       if(st.requestId===entry.id)st.lastSelection=null;
+     }else rememberReceipt({...entry,checked:true});
+   }
+   st.receipts=null;st.bookingError='';render();
+ };
  $$('[data-view]').forEach(b=>b.onclick=()=>{st.view=b.dataset.view;render();scrollTo(0,0)});
  $$('[data-svc]').forEach(b=>b.onclick=()=>{const i=+b.dataset.svc;st.svc={...P.services[i],i};st.add=new Set();if(st.staff&&st.staff!=='any'&&!staffFor(i).some(x=>x.name===st.staff))st.staff=null;st.day=null;st.time=null;st.avail={};render()});
  $$('[data-add]').forEach(b=>b.onclick=()=>{const i=+b.dataset.add;st.add.has(i)?st.add.delete(i):st.add.add(i);st.time=null;st.avail={};render();loadTimes(st.day)});
@@ -269,7 +278,7 @@ async function resume(){
        if(pending.length===1){st.result=saved;st.done=true;forgetReceipt(entry.id,entry.key)}
        return;
      }
-     if(response.status===409&&saved.id){st.receipts[index]={message:saved.error||'Contact the shop about this appointment.',reference:saved.id};return}
+     if(response.status===409&&saved.id){st.receipts[index]={message:saved.error||'Contact the shop about this appointment.',reference:saved.id,cancelledRequest:saved.status==='cancelled'?entry.id:null};return}
      if(response.status===404)message='No saved appointment found for this request. Check again or retry the original selection.';
    }catch{}
    st.receipts[index]={message};
