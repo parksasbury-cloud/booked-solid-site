@@ -98,7 +98,8 @@ function plans(m){
     const price=Number.isInteger(offer.monthlyCents)?'$'+offer.monthlyCents/100+'/month':'See monthly price at checkout';
     return `<div class="plan"><div><b>${e(plan[1])}</b><div class="muted">${price}</div></div><button data-p="${e(plan[0])}">Subscribe</button></div>`;
   }).join('');
-  $('#plans').innerHTML=(inPilot?`<p class="muted">Your free pilot runs until ${e(new Date(m.pilotEnd).toLocaleDateString())}. You can subscribe now or continue your free pilot.</p>`:'')+(cards||`<p><a href="mailto:${CONTACT}">Contact us about available plans</a>.</p>`);
+  const choices=cards||`<p><a href="mailto:${CONTACT}">Contact us about available plans</a>.</p>`;
+  $('#plans').innerHTML=inPilot?`<p>Your free pilot runs until ${e(new Date(m.pilotEnd).toLocaleDateString())}.</p><details><summary>View early payment options</summary>${choices}</details>`:choices;
   document.querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{document.querySelectorAll('[data-p]').forEach(x=>x.disabled=true);$('#planErr').textContent='';try{location.href=(await post('/api/billing/checkout',{plan:b.dataset.p},1)).url}catch(x){$('#planErr').textContent=x.message;document.querySelectorAll('[data-p]').forEach(x=>x.disabled=false)}});
 }
 function setupForm(m){
